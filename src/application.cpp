@@ -83,8 +83,8 @@ void Application::manageDaemontoolsServices()
 	mOpensshSvc->setSveCtlArgs(QStringList() << "-s" << "openssh");
 	mOpensshSvc->setRestart(false);
 
-	mTunnelSvc = new DaemonToolsService("/service/ssh-tunnel", this);
-	mTunnelSvc->setSveCtlArgs(QStringList() << "-s" << "ssh-tunnel");
+	mTunnelSvc = new DaemonToolsService("/service/vrm-tunnel", this);
+	mTunnelSvc->setSveCtlArgs(QStringList() << "-s" << "vrm-tunnel");
 	mTunnelSvc->setRestart(false);
 }
 
