@@ -11,6 +11,7 @@ public:
 	Application(int &argc, char **argv);
 
 protected slots:
+	void checkRemoteSupportUntil();
 	void checkSshServices();
 	void onLocalSettingsStateChanged(VeQItem::State state);
 	void onLocalSettingsTimeout();
@@ -25,11 +26,13 @@ private:
 	VeQItemSettings *mSettings;
 	VeQItem *mServices;
 	QTimer mLocalSettingsTimeout;
+	QTimer mRemoteSupportTimer;
 
 	DaemonToolsService *mOpensshSvc = nullptr;
 	DaemonToolsService *mTunnelSvc = nullptr;
 
 	VeQItem *mRemoteSupport;
+	VeQItem *mRemoteSupportUntil;
 	VeQItem *mSshLocal;
 	VeQItem *mTunnelRequest;
 };
