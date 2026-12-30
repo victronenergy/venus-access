@@ -11,6 +11,10 @@ public:
 		if (QFile("/dev/ttyconsole").exists())
 			add("Services/Console", 0, 0, 0);
 		add("System/RemoteSupport", 0, 0, 1);
+		// Unix time to turn remote support off, -1: never, 0: not set.
+		// UIs need to write the end time before enabling remote support. When
+		// turned on first, it gets 30 days.
+		add("System/RemoteSupportUntil", 0, -1);
 		add("System/SSHLocal", 0, 0, 1);
 	}
 };
@@ -32,7 +36,7 @@ Application::Application::Application(int &argc, char **argv) :
 	mSettings = new VeQItemDbusSettings(mServices, QString("com.victronenergy.settings"));
 
 	VeQItem *item = mServices->itemGetOrCreate("com.victronenergy.settings");
-	connect(item, SIGNAL(stateChanged(VeQItem::State)), SLOT(onLocalSettingsStateChanged(VeQItem::State)));
+	connect(item, &VeQItem::stateChanged, this, &Application::onLocalSettingsStateChanged);
 	if (item->getState() == VeQItem::Synchronized) {
 		qDebug() << "Localsettings found";
 		init();
@@ -40,7 +44,7 @@ Application::Application::Application(int &argc, char **argv) :
 		qDebug() << "Localsettings not found";
 		mLocalSettingsTimeout.setSingleShot(true);
 		mLocalSettingsTimeout.setInterval(120000);
-		connect(&mLocalSettingsTimeout, SIGNAL(timeout()), SLOT(onLocalSettingsTimeout()));
+		connect(&mLocalSettingsTimeout, &QTimer::timeout, this, &Application::onLocalSettingsTimeout);
 		mLocalSettingsTimeout.start();
 	}
 }
@@ -105,11 +109,31 @@ void Application::remoteSupportChanged(QVariant var)
 	if (!var.isValid())
 		return;
 
-	if (var.toBool())
+	if (var.toBool()) {
 		QFile::link("/usr/share/support-keys/authorized_keys",
 				"/run/ssh_support_keys");
-	else
+	} else {
 		QFile::remove("/run/ssh_support_keys");
+		if (mRemoteSupportUntil->getLocalValue().toLongLong() != 0)
+			mRemoteSupportUntil->setValue(0);
+	}
+
+	checkRemoteSupportUntil();
+}
+
+void Application::checkRemoteSupportUntil()
+{
+	QVariant until = mRemoteSupportUntil->getLocalValue();
+	if (!mRemoteSupport->getLocalValue().toBool() || !until.isValid())
+		return;
+
+	qint64 now = QDateTime::currentSecsSinceEpoch();
+	qint64 end = until.toLongLong();
+	// enabled without an end time, or before this setting existed
+	if (end == 0)
+		mRemoteSupportUntil->setValue(now + 30 * 24 * 3600);
+	else if (end > 0 && end <= now)
+		mRemoteSupport->setValue(0);
 }
 
 void Application::sshLocalChanged(QVariant var)
@@ -138,6 +162,8 @@ void Application::init()
 	// Remote support
 	mRemoteSupport = mSettings->root()->itemGetOrCreate("Settings/System/RemoteSupport");
 	connect(mRemoteSupport, &VeQItem::getValueResult, this, &Application::onGetValueEvent);
+	mRemoteSupportUntil = mSettings->root()->itemGetOrCreate("Settings/System/RemoteSupportUntil");
+	connect(mRemoteSupportUntil, &VeQItem::getValueResult, this, &Application::onGetValueEvent);
 
 	// SSH daemon on LAN
 	mSshLocal = mSettings->root()->itemGetOrCreate("Settings/System/SSHLocal");
@@ -148,7 +174,12 @@ void Application::init()
 	connect(mTunnelRequest, &VeQItem::getValueResult, this, &Application::onGetValueEvent);
 
 	// mind the order, request the values _after_ all items are created.
+	mRemoteSupportUntil->getValueAndChanges(this, SLOT(checkRemoteSupportUntil()));
 	mRemoteSupport->getValueAndChanges(this, SLOT(remoteSupportChanged(QVariant)));
 	mSshLocal->getValueAndChanges(this, SLOT(sshLocalChanged(QVariant)));
 	mTunnelRequest->getValueAndChanges(this, SLOT(checkSshServices()));
+
+	// a QTimer can't span 30 days, and the clock may be corrected meanwhile
+	connect(&mRemoteSupportTimer, &QTimer::timeout, this, &Application::checkRemoteSupportUntil);
+	mRemoteSupportTimer.start(60000);
 }
