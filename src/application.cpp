@@ -32,7 +32,7 @@ Application::Application::Application(int &argc, char **argv) :
 	mSettings = new VeQItemDbusSettings(mServices, QString("com.victronenergy.settings"));
 
 	VeQItem *item = mServices->itemGetOrCreate("com.victronenergy.settings");
-	connect(item, SIGNAL(stateChanged(VeQItem::State)), SLOT(onLocalSettingsStateChanged(VeQItem::State)));
+	connect(item, &VeQItem::stateChanged, this, &Application::onLocalSettingsStateChanged);
 	if (item->getState() == VeQItem::Synchronized) {
 		qDebug() << "Localsettings found";
 		init();
@@ -40,7 +40,7 @@ Application::Application::Application(int &argc, char **argv) :
 		qDebug() << "Localsettings not found";
 		mLocalSettingsTimeout.setSingleShot(true);
 		mLocalSettingsTimeout.setInterval(120000);
-		connect(&mLocalSettingsTimeout, SIGNAL(timeout()), SLOT(onLocalSettingsTimeout()));
+		connect(&mLocalSettingsTimeout, &QTimer::timeout, this, &Application::onLocalSettingsTimeout);
 		mLocalSettingsTimeout.start();
 	}
 }
